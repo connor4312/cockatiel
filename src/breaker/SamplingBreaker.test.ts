@@ -58,6 +58,15 @@ describe('SamplingBreaker', () => {
       // 5 * 4 here
       expect(getState(b2).minimumRpms).to.equal(20 / 1000);
     });
+
+    it('disables the minimum request rate when minimumRps is zero', () => {
+      const options = { threshold: 0.5, duration: 10_000 };
+      const withDefault = new SamplingBreaker(options);
+      const withZero = new SamplingBreaker({ ...options, minimumRps: 0 });
+
+      expect(withDefault.failure(CircuitState.Closed)).to.be.false;
+      expect(withZero.failure(CircuitState.Closed)).to.be.true;
+    });
   });
 
   describe('windowing', () => {

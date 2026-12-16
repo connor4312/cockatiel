@@ -84,7 +84,7 @@ export class SamplingBreaker implements IBreaker {
     this.windowSize = Math.round(samplingDuration / windowCount);
     this.duration = this.windowSize * windowCount;
 
-    if (minimumRps) {
+    if (minimumRps || minimumRps === 0) {
       this.minimumRpms = minimumRps / 1000;
     } else {
       // for our rps guess, set it so at least 5 failures per second
