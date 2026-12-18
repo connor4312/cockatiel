@@ -30,6 +30,56 @@ describe('Event', () => {
     expect(s3.args).to.deep.equal([[3], [4], [5]]);
   });
 
+  describe('once', () => {
+    it('unregisters a listener that throws', () => {
+      const emitter = new EventEmitter<number>();
+      let calls = 0;
+      Event.once(emitter.addListener, () => {
+        calls++;
+        throw new Error('listener failed');
+      });
+
+      for (const v of [1, 2]) {
+        try {
+          emitter.emit(v);
+        } catch {
+          // the listener's own error
+        }
+      }
+
+      expect(calls).to.equal(1);
+      expect(emitter.size).to.equal(0);
+    });
+
+    it('does not call a re-entrant listener twice', () => {
+      const emitter = new EventEmitter<number>();
+      const seen: number[] = [];
+      Event.once(emitter.addListener, v => {
+        seen.push(v);
+        if (v === 1) {
+          emitter.emit(2);
+        }
+      });
+
+      emitter.emit(1);
+
+      expect(seen).to.deep.equal([1]);
+      expect(emitter.size).to.equal(0);
+    });
+
+    it('calls the listener once when the event fires during subscription', () => {
+      const s = stub();
+      const d = Event.once(l => {
+        l(1);
+        l(2);
+        return { dispose: () => undefined };
+      }, s);
+
+      expect(s.args).to.deep.equal([[1]]);
+      d.dispose();
+    });
+  });
+
   it('memorizes event emissions', () => {
     const s1 = stub();
     const s2 = stub();

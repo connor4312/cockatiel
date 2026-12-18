@@ -19,20 +19,25 @@ export namespace Event {
    * Adds a handler that handles one event on the emitter.
    */
   export const once = <T>(event: Event<T>, listener: (data: T) => void): IDisposable => {
-    let syncDispose = false;
+    let fired = false;
     let disposable: IDisposable | void;
 
     disposable = event(value => {
-      listener(value);
+      if (fired) {
+        return; // already ran (re-entrant emit, or a sync event emitting twice)
+      }
 
+      fired = true;
+      // unregister before calling, so a throwing listener is not left registered
       if (disposable) {
         disposable.dispose();
-      } else {
-        syncDispose = true; // callback can fire before disposable is returned
       }
+
+      listener(value);
     });
 
-    if (syncDispose) {
+    if (fired) {
+      // callback fired before the disposable was returned
       disposable.dispose();
       return noopDisposable; // no reason to keep the ref around
     }
