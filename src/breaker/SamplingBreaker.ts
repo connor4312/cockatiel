@@ -98,7 +98,7 @@ export class SamplingBreaker implements IBreaker {
    */
   public success(state: CircuitState) {
     if (state === CircuitState.HalfOpen) {
-      this.resetWindows();
+      this.reset();
     }
 
     this.push(true);
@@ -134,7 +134,11 @@ export class SamplingBreaker implements IBreaker {
     return false;
   }
 
-  private resetWindows() {
+  /**
+   * @inheritdoc
+   */
+  public reset() {
+    this.currentWindow = 0;
     this.currentFailures = 0;
     this.currentSuccesses = 0;
     for (const window of this.windows) {

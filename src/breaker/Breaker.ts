@@ -19,6 +19,14 @@ export interface IBreaker {
    * Called when a call fails. Returns true if the circuit should open.
    */
   failure(state: CircuitState): boolean;
+
+  /**
+   * Called when the circuit is reset without a call outcome, such as when an
+   * {@link CircuitBreakerPolicy.isolate} handle is released. It should return
+   * the breaker to its initial state. If it's not implemented, the policy
+   * calls `success(CircuitState.HalfOpen)` instead.
+   */
+  reset?(): void;
 }
 
 export * from './ConsecutiveBreaker.js';

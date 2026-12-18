@@ -122,10 +122,14 @@ export class CountBreaker implements IBreaker {
     return false;
   }
 
-  private reset() {
+  /**
+   * @inheritdoc
+   */
+  public reset() {
     this.samples.fill(null);
     this.successes = 0;
     this.failures = 0;
+    this.currentSample = 0;
   }
 
   private sample(success: boolean) {
