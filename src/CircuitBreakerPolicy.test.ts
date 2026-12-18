@@ -3,7 +3,7 @@ import { SinonFakeTimers, SinonStub, spy, stub, useFakeTimers } from 'sinon';
 import { promisify } from 'util';
 import { IBackoffFactory } from './backoff/Backoff.js';
 import { IterableBackoff } from './backoff/IterableBackoff.js';
-import { ConsecutiveBreaker } from './breaker/Breaker.js';
+import { ConsecutiveBreaker, CountBreaker, IBreaker, SamplingBreaker } from './breaker/Breaker.js';
 import {
   CircuitBreakerPolicy,
   CircuitState,
@@ -542,6 +542,62 @@ describe('CircuitBreakerPolicy', () => {
     expect(onReset).calledOnce;
 
     expect(await p.execute(() => 42)).to.equal(42);
+  });
+
+  it('resets the breaker when the isolation is released', async () => {
+    await openBreaker();
+    expect(p.state).to.equal(CircuitState.Open);
+
+    p.isolate().dispose();
+    expect(p.state).to.equal(CircuitState.Closed);
+
+    // ConsecutiveBreaker(2): one failure must not re-open a freshly closed circuit
+    await expect(p.execute(stub().throws(new MyException()))).to.be.rejectedWith(MyException);
+    expect(p.state).to.equal(CircuitState.Closed);
+
+    await expect(p.execute(stub().throws(new MyException()))).to.be.rejectedWith(MyException);
+    expect(p.state).to.equal(CircuitState.Open);
+  });
+
+  it('does not carry closed-state failures across an isolation', async () => {
+    await expect(p.execute(stub().throws(new MyException()))).to.be.rejectedWith(MyException);
+    p.isolate().dispose();
+
+    await expect(p.execute(stub().throws(new MyException()))).to.be.rejectedWith(MyException);
+    expect(p.state).to.equal(CircuitState.Closed);
+  });
+
+  for (const [name, create] of [
+    ['CountBreaker', () => new CountBreaker({ threshold: 0.5, size: 4, minimumNumberOfCalls: 1 })],
+    [
+      'SamplingBreaker',
+      () => new SamplingBreaker({ threshold: 0.5, duration: 10_000, minimumRps: 0 }),
+    ],
+  ] as const) {
+    it(`returns a ${name} to its initial state when the isolation is released`, async () => {
+      const breaker = create();
+      const policy = circuitBreaker(handleAll, { halfOpenAfter: 1000, breaker });
+      const fail = stub().throws(new MyException());
+
+      await expect(policy.execute(fail)).to.be.rejectedWith(MyException);
+      expect(policy.state).to.equal(CircuitState.Open);
+
+      policy.isolate().dispose();
+      expect(policy.state).to.equal(CircuitState.Closed);
+      expect(breaker.state).to.deep.equal(create().state);
+
+      // A fresh breaker opens on one failure, so a released one must too
+      await expect(policy.execute(fail)).to.be.rejectedWith(MyException);
+      expect(policy.state).to.equal(CircuitState.Open);
+    });
+  }
+
+  it('falls back to a half-open success for breakers without reset()', () => {
+    const breaker: IBreaker = { state: undefined, success: stub(), failure: stub() };
+    const policy = circuitBreaker(handleAll, { halfOpenAfter: 1000, breaker });
+
+    policy.isolate().dispose();
+    expect(breaker.success).calledOnceWith(CircuitState.HalfOpen);
   });
 
   it('links parent cancellation token', async () => {

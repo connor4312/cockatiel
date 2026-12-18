@@ -236,6 +236,13 @@ export class CircuitBreakerPolicy implements IPolicy {
 
         disposed = true;
         if (this.innerState.value === CircuitState.Isolated && !--this.innerState.counters) {
+          // Releasing the isolation closes the circuit, so start the breaker
+          // fresh rather than carrying over the failures that came before it.
+          if (this.options.breaker.reset) {
+            this.options.breaker.reset();
+          } else {
+            this.options.breaker.success(CircuitState.HalfOpen);
+          }
           this.innerState = { value: CircuitState.Closed };
           this.resetEmitter.emit();
           this.stateChangeEmitter.emit(CircuitState.Closed);
