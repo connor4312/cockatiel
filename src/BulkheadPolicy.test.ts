@@ -177,6 +177,44 @@ describe('Bulkhead', () => {
     return out;
   };
 
+  it('keeps an admitted call ahead of callers arriving during the slot handoff', async () => {
+    const policy = bulkhead(1, 1);
+    const shared = defer<void>();
+    const started = policy.execute(() => shared.promise);
+    const queued = policy
+      .execute(() => {
+        order.push('queued');
+        return 'queued';
+      })
+      .catch(error => error);
+
+    const later = shared.promise
+      .then(() => undefined)
+      .then(() =>
+        Promise.allSettled([
+          policy.execute(() => {
+            order.push('later');
+            return 'later';
+          }),
+          policy.execute(() => {
+            order.push('overflow');
+            return 'overflow';
+          }),
+        ]),
+      );
+
+    shared.resolve(undefined);
+    await started;
+    const [accepted, rejected] = await later;
+    expect(await queued).to.equal('queued');
+    expect(accepted).to.deep.equal({ status: 'fulfilled', value: 'later' });
+    expect(rejected.status).to.equal('rejected');
+    if (rejected.status === 'rejected') {
+      expect(rejected.reason).to.be.instanceOf(BulkheadRejectedError);
+    }
+    expect(order).to.deep.equal(['queued', 'later']);
+  });
+
   it('rejects calls after limit is hit', async () => {
     const b = bulkhead(2);
     const funcs = makeFns(3);

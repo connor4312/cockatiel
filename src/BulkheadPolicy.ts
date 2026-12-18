@@ -73,12 +73,7 @@ export class BulkheadPolicy implements IPolicy {
 
     if (this.active < this.capacity) {
       this.active++;
-      try {
-        return returnOrThrow(await this.executor.invoke(fn, { signal }));
-      } finally {
-        this.active--;
-        this.dequeue();
-      }
+      return this.executeInSlot(fn, signal);
     }
 
     if (this.queue.length < this.queueCapacity) {
@@ -91,12 +86,25 @@ export class BulkheadPolicy implements IPolicy {
     throw new BulkheadRejectedError(this.capacity, this.queueCapacity);
   }
 
+  private async executeInSlot<T>(
+    fn: (context: IDefaultPolicyContext) => PromiseLike<T> | T,
+    signal: AbortSignal,
+  ): Promise<T> {
+    try {
+      return returnOrThrow(await this.executor.invoke(fn, { signal }));
+    } finally {
+      this.dequeue();
+    }
+  }
+
   private dequeue() {
     const item = this.queue.shift();
     if (!item) {
+      this.active--;
       return;
     }
 
+    // Transfer the current slot before yielding to other callers.
     Promise.resolve().then(() => {
       if (item.signal.aborted) {
         item.reject(new TaskCancelledError());
@@ -104,7 +112,7 @@ export class BulkheadPolicy implements IPolicy {
         return;
       }
 
-      this.execute(item.fn, item.signal).then(item.resolve, item.reject);
+      this.executeInSlot(item.fn, item.signal).then(item.resolve, item.reject);
     });
   }
 }
