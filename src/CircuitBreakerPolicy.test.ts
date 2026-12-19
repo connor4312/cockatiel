@@ -668,6 +668,57 @@ describe('CircuitBreakerPolicy', () => {
       args = [];
     });
 
+    it('restores an isolated state as releasable', async () => {
+      p = circuitBreaker(handleType(MyException), {
+        halfOpenAfter: new MyBreaker(0),
+        breaker: new ConsecutiveBreaker(2),
+      });
+
+      p.isolate();
+      const saved = JSON.parse(JSON.stringify(p.toJSON()));
+      const restored = circuitBreaker(handleType(MyException), {
+        halfOpenAfter: new MyBreaker(0),
+        breaker: new ConsecutiveBreaker(2),
+        initialState: saved,
+      });
+
+      expect(restored.state).to.equal(CircuitState.Isolated);
+      await expect(restored.execute(() => 42)).to.be.rejectedWith(IsolatedCircuitError);
+
+      restored.isolate().dispose();
+      expect(restored.state).to.equal(CircuitState.Closed);
+      expect(await restored.execute(() => 42)).to.equal(42);
+    });
+
+    it('returns an isolated snapshot that does not change on later isolation', () => {
+      p = circuitBreaker(handleType(MyException), {
+        halfOpenAfter: new MyBreaker(0),
+        breaker: new ConsecutiveBreaker(2),
+      });
+
+      p.isolate();
+      const snapshot = p.toJSON() as { ownState: { counters: number } };
+      p.isolate();
+
+      expect(snapshot.ownState.counters).to.equal(0);
+    });
+
+    it('normalizes legacy isolated snapshots with non-zero counters', async () => {
+      const snapshot = p.toJSON() as { ownState: Record<string, unknown>; breakerState: unknown };
+      const restored = circuitBreaker(handleType(MyException), {
+        halfOpenAfter: new MyBreaker(0),
+        breaker: new ConsecutiveBreaker(2),
+        initialState: {
+          ...snapshot,
+          ownState: { value: CircuitState.Isolated, counters: 1 },
+        },
+      });
+
+      restored.isolate().dispose();
+      expect(restored.state).to.equal(CircuitState.Closed);
+      expect(await restored.execute(() => 42)).to.equal(42);
+    });
+
     it('restores closed state', async () => {
       p = circuitBreaker(handleType(MyException), {
         halfOpenAfter: new MyBreaker(0),

@@ -188,6 +188,10 @@ export class CircuitBreakerPolicy implements IPolicy {
       this.innerState = initialState.ownState as InnerState;
       this.options.breaker.state = initialState.breakerState;
 
+      if (this.innerState.value === CircuitState.Isolated) {
+        this.innerState = { value: CircuitState.Isolated, counters: 0 };
+      }
+
       if (
         this.innerState.value === CircuitState.Open ||
         this.innerState.value === CircuitState.HalfOpen
@@ -370,8 +374,10 @@ export class CircuitBreakerPolicy implements IPolicy {
         openedAt: state.openedAt,
         attemptNo: state.attemptNo,
       };
+    } else if (state.value === CircuitState.Isolated) {
+      ownState = { value: CircuitState.Isolated, counters: 0 };
     } else {
-      ownState = state;
+      ownState = { value: CircuitState.Closed };
     }
 
     return { ownState, breakerState: this.options.breaker.state } satisfies ISerializedState;
