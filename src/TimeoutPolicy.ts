@@ -84,7 +84,13 @@ export class TimeoutPolicy implements IPolicy<ICancellationContext> {
     signal?: AbortSignal,
   ): Promise<T> {
     const { ctrl: aborter, dispose: disposeAbort } = deriveAbortController(signal);
-    const timer = setTimeout(() => aborter.abort(), this.duration);
+    // Only the timer is a timeout. A parent signal can abort `aborter` too,
+    // which is a cancellation and must not report a timeout.
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      aborter.abort();
+    }, this.duration);
     if (this.unref) {
       timer.unref();
     }
@@ -92,7 +98,11 @@ export class TimeoutPolicy implements IPolicy<ICancellationContext> {
     const context = { signal: aborter.signal };
 
     const onceAborted = onAbort(aborter.signal);
-    const onCancelledListener = onceAborted.event(() => this.timeoutEmitter.emit());
+    const onCancelledListener = onceAborted.event(() => {
+      if (timedOut) {
+        this.timeoutEmitter.emit();
+      }
+    });
 
     try {
       if (this.options.strategy === TimeoutStrategy.Cooperative) {
@@ -104,7 +114,9 @@ export class TimeoutPolicy implements IPolicy<ICancellationContext> {
           Promise.race<T>([
             Promise.resolve(fn(context, aborter.signal)),
             Event.toPromise(onceAborted.event).then(() => {
-              throw new TaskCancelledError(`Operation timed out after ${this.duration}ms`);
+              throw timedOut
+                ? new TaskCancelledError(`Operation timed out after ${this.duration}ms`)
+                : new TaskCancelledError();
             }),
           ]),
         )

@@ -153,6 +153,32 @@ describe('TimeoutPolicy', () => {
       expect(onFailure).to.have.been.called;
     });
 
+    it('does not emit a timeout event when the parent signal aborts (cooperative)', async () => {
+      const parent = new AbortController();
+      const policy = timeout(1000, TimeoutStrategy.Cooperative);
+      policy.onTimeout(onTimeout);
+      await policy.execute((_, signal) => {
+        parent.abort();
+        expect(signal.aborted).to.be.true;
+      }, parent.signal);
+      expect(onTimeout).to.not.have.been.called;
+    });
+
+    it('does not report a timeout when the parent signal aborts (aggressive)', async () => {
+      const parent = new AbortController();
+      const policy = timeout(1000, TimeoutStrategy.Aggressive);
+      policy.onTimeout(onTimeout);
+      const result = policy.execute(() => delay(20), parent.signal);
+      parent.abort();
+      const error = await result.then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+      expect(error).to.be.instanceOf(TaskCancelledError);
+      expect((error as TaskCancelledError).message).to.equal('Operation cancelled');
+      expect(onTimeout).to.not.have.been.called;
+    });
+
     it('emits a failure event (cooperative)', async () => {
       await expect(
         coop.execute(() => {
