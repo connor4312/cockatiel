@@ -30,6 +30,43 @@ describe('Event', () => {
     expect(s3.args).to.deep.equal([[3], [4], [5]]);
   });
 
+  for (const existing of [1, 2, 3]) {
+    it(`does not call a listener added during an emit (${existing} existing)`, () => {
+      const emitter = new EventEmitter<number>();
+      const added = stub();
+      for (let i = 0; i < existing - 1; i++) {
+        emitter.addListener(() => {});
+      }
+      emitter.addListener(v => {
+        if (v === 1) {
+          emitter.addListener(added);
+        }
+      });
+
+      emitter.emit(1);
+      expect(added).to.not.have.been.called;
+
+      emitter.emit(2);
+      expect(added).to.have.been.calledOnceWith(2);
+    });
+  }
+
+  it('waits for the next event when subscribing from inside a listener', async () => {
+    const emitter = new EventEmitter<number>();
+    emitter.addListener(() => {});
+    const next: Promise<number>[] = [];
+    emitter.addListener(v => {
+      if (v === 1) {
+        next.push(Event.toPromise(emitter.addListener));
+      }
+    });
+
+    emitter.emit(1);
+    emitter.emit(2);
+
+    expect(await next[0]).to.equal(2);
+  });
+
   describe('once', () => {
     it('unregisters a listener that throws', () => {
       const emitter = new EventEmitter<number>();
