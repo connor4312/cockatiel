@@ -149,7 +149,9 @@ export class EventEmitter<T> {
     } else if (typeof this.listeners === 'function') {
       this.listeners = [this.listeners, listener];
     } else {
-      this.listeners.push(listener);
+      // Copy rather than push, so an emit() in progress keeps iterating the
+      // listeners it started with and doesn't also call this new one.
+      this.listeners = [...this.listeners, listener];
     }
 
     return { dispose: () => this.removeListener(listener) };
