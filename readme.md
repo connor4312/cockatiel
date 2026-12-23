@@ -238,10 +238,10 @@ A decorator that can be used to wrap class methods and apply the given policy to
 ```ts
 import { usePolicy, handleAll, retry } from 'cockatiel';
 
-const retry = retry(handleAll, { attempts: 3 });
+const retryPolicy = retry(handleAll, { maxAttempts: 3 });
 
 class Database {
-  @usePolicy(retry)
+  @usePolicy(retryPolicy)
   public getUserInfo(userId, context) {
     console.log('Retry attempt number', context.attempt);
     // implementation here
@@ -261,7 +261,7 @@ A no-op policy, which may be useful for tests and stubs.
 ```ts
 import { noop, handleAll, retry } from 'cockatiel';
 
-const policy = isProduction ? retry(handleAll, { attempts: 3 }) : noop;
+const policy = isProduction ? retry(handleAll, { maxAttempts: 3 }) : noop;
 
 export async function handleRequest() {
   return policy.execute(() => getInfoFromDatabase());
@@ -295,9 +295,9 @@ Returns a promise that resolves once the event fires. Optionally, you can pass i
 ```js
 import { Event } from 'cockatiel';
 
-async function waitForFallback(policy) {
-  await Event.toPromise(policy.onFallback);
-  console.log('a fallback happened!');
+async function waitForFailure(policy) {
+  await Event.toPromise(policy.onFailure);
+  console.log('a failure happened!');
 }
 ```
 
@@ -308,9 +308,9 @@ Waits for the event to fire once, and then automatically unregisters the listene
 ```js
 import { Event } from 'cockatiel';
 
-async function waitForFallback(policy) {
-  Event.once(policy.onFallback, () => {
-    console.log('a fallback happened!');
+async function waitForFailure(policy) {
+  Event.once(policy.onFailure, () => {
+    console.log('a failure happened!');
   });
 }
 ```
@@ -458,7 +458,7 @@ Delegates determining the backoff to the given function. The function should ret
 import { DelegateBackoff } from 'cockatiel';
 
 // Try with any random delay up to 500ms
-const backoff = new DelegateBackoff(context => Math.random() * 500));
+const backoff = new DelegateBackoff(context => Math.random() * 500);
 ```
 
 The first parameter is the generic `context` in which the backoff is being used. For retries, the context is an interface like this:
@@ -488,7 +488,7 @@ const myDelegateBackoff = new DelegateBackoff((context, lastError) => {
     throw context.result.error;
   }
 
-  return { delay: 100 * Math.pow(2, context.count), state: context.result.error };
+  return { delay: 100 * Math.pow(2, context.attempt), state: context.result.error };
 });
 ```
 
@@ -832,11 +832,11 @@ Creates a timeout policy. The duration specifies how long to wait before timing 
 ```js
 import { TimeoutStrategy, timeout, TaskCancelledError } from 'cockatiel';
 
-const timeout = timeout(2000, TimeoutStrategy.Aggressive);
+const timeoutPolicy = timeout(2000, TimeoutStrategy.Aggressive);
 
 export async function handleRequest() {
   try {
-    return await timeout.execute(signal => getInfoFromDatabase(signal));
+    return await timeoutPolicy.execute(({ signal }) => getInfoFromDatabase(signal));
   } catch (e) {
     if (e instanceof TaskCancelledError) {
       return 'database timed out';
@@ -905,13 +905,13 @@ listener.dispose();
 A Bulkhead is a simple structure that limits the number of concurrent calls. Attempting to exceed the capacity will cause `execute()` to throw a `BulkheadRejectedError`.
 
 ```js
-import { bulkhead } from 'cockatiel';
+import { bulkhead, BulkheadRejectedError } from 'cockatiel';
 
-const bulkhead = bulkhead(12); // limit to 12 concurrent calls
+const bulkheadPolicy = bulkhead(12); // limit to 12 concurrent calls
 
 export async function handleRequest() {
   try {
-    return await bulkhead.execute(() => getInfoFromDatabase());
+    return await bulkheadPolicy.execute(() => getInfoFromDatabase());
   } catch (e) {
     if (e instanceof BulkheadRejectedError) {
       return 'too much load, try again later';
@@ -925,7 +925,7 @@ export async function handleRequest() {
 You can optionally pass a second parameter to `bulkhead()`, which will allow for events to be queued instead of rejected after capacity is exceeded. Once again, if this queue fills up, a `BulkheadRejectedError` will be thrown.
 
 ```js
-const bulkhead = bulkhead(12, 4); // limit to 12 concurrent calls, with 4 queued up
+const bulkheadPolicy = bulkhead(12, 4); // limit to 12 concurrent calls, with 4 queued up
 ```
 
 ### `bulkhead.execute(fn[, signal])`
@@ -998,10 +998,10 @@ Creates a policy that returns the `valueOrFactory` if an executed function fails
 ```js
 import { handleType, fallback } from 'cockatiel';
 
-const fallback = fallback(handleType(DatabaseError), () => getStaleData());
+const fallbackPolicy = fallback(handleType(DatabaseError), () => getStaleData());
 
 export function handleRequest() {
-  return fallback.execute(() => getInfoFromDatabase());
+  return fallbackPolicy.execute(() => getInfoFromDatabase());
 }
 ```
 

@@ -273,10 +273,10 @@ export function bulkhead(limit: number, queue: number = 0) {
  * ```ts
  * import { usePolicy, retry, handleAll } from 'cockatiel';
  *
- * const retry = retry(handleAll, { maxAttempts: 3 });
+ * const retryPolicy = retry(handleAll, { maxAttempts: 3 });
  *
  * class Database {
- *   @usePolicy(retry)
+ *   @usePolicy(retryPolicy)
  *   public getUserInfo(userId, context, cancellationToken) {
  *     console.log('Retry attempt number', context.attempt);
  *     // implementation here
