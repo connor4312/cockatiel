@@ -359,4 +359,46 @@ describe('Bulkhead', () => {
     expect(b.executionSlots).to.equal(1);
     expect(b.queueSlots).to.equal(10);
   });
+
+  it('rejects a queued call as soon as its signal is aborted', async () => {
+    const b = bulkhead(1, 1);
+    const running = defer<number>();
+    const abortController = new AbortController();
+
+    const promise1 = b.execute(() => running.promise);
+    const promise2 = b.execute(() => {
+      throw new Error('expected not to call');
+    }, abortController.signal);
+    expect(b.queueSlots).to.equal(0);
+
+    abortController.abort();
+
+    // The running call has not finished, but the queued call is already cancelled.
+    await expect(promise2).to.be.rejectedWith(TaskCancelledError);
+    expect(b.queueSlots).to.equal(1);
+
+    running.resolve(1);
+    expect(await promise1).to.equal(1);
+    expect(b.executionSlots).to.equal(1);
+  });
+
+  it('frees the queue slot of a cancelled call for later callers', async () => {
+    const b = bulkhead(1, 1);
+    const running = defer<number>();
+    const abortController = new AbortController();
+
+    const promise1 = b.execute(() => running.promise);
+    const promise2 = b.execute(() => 2, abortController.signal).catch(error => error);
+    abortController.abort();
+
+    // Without the fix, the cancelled call still holds the only queue slot.
+    const promise3 = b.execute(() => 3);
+
+    running.resolve(1);
+    expect(await promise1).to.equal(1);
+    expect(await promise2).to.be.instanceOf(TaskCancelledError);
+    expect(await promise3).to.equal(3);
+    expect(b.executionSlots).to.equal(1);
+    expect(b.queueSlots).to.equal(1);
+  });
 });
