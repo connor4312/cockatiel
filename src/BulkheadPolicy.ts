@@ -1,16 +1,20 @@
 import { neverAbortedSignal } from './common/abort.js';
 import { defer } from './common/defer.js';
-import { EventEmitter } from './common/Event.js';
+import { EventEmitter, onAbort } from './common/Event.js';
 import { ExecuteWrapper, returnOrThrow } from './common/Executor.js';
 import { BulkheadRejectedError } from './errors/BulkheadRejectedError.js';
 import { TaskCancelledError } from './errors/Errors.js';
 import { IDefaultPolicyContext, IPolicy } from './Policy.js';
+
+const noop = () => {};
 
 interface IQueueItem<T> {
   signal: AbortSignal;
   fn(context: IDefaultPolicyContext): Promise<T> | T;
   resolve(value: T): void;
   reject(error: unknown): void;
+  /** Stops listening for the signal's abort once the item leaves the queue. */
+  dispose(): void;
 }
 
 export class BulkheadPolicy implements IPolicy {
@@ -78,7 +82,21 @@ export class BulkheadPolicy implements IPolicy {
 
     if (this.queue.length < this.queueCapacity) {
       const { resolve, reject, promise } = defer<T>();
-      this.queue.push({ signal, fn, resolve, reject });
+      const item: IQueueItem<unknown> = { signal, fn, resolve, reject, dispose: noop };
+      // A queued call that is cancelled leaves the queue right away, rather than
+      // holding its queue slot until an execution slot frees up.
+      if (signal !== neverAbortedSignal) {
+        const abortEvt = onAbort(signal);
+        item.dispose = abortEvt.dispose;
+        abortEvt.event(() => {
+          const index = this.queue.indexOf(item);
+          if (index !== -1) {
+            this.queue.splice(index, 1);
+            reject(new TaskCancelledError());
+          }
+        });
+      }
+      this.queue.push(item);
       return promise;
     }
 
@@ -103,6 +121,8 @@ export class BulkheadPolicy implements IPolicy {
       this.active--;
       return;
     }
+
+    item.dispose();
 
     // Transfer the current slot before yielding to other callers.
     Promise.resolve().then(() => {

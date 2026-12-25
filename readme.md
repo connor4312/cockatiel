@@ -936,7 +936,7 @@ Depending on the bulkhead state, either:
 - Queues the function for execution and returns its results when it runs, or;
 - Throws a `BulkheadRejectedError` if the configured concurrency and queue limits have been execeeded.
 
-The abort signal is checked (possibly resulting in a TaskCancelledError) when the function is first submitted to the bulkhead, and when it dequeues.
+The abort signal is checked (possibly resulting in a TaskCancelledError) when the function is first submitted to the bulkhead, and when it dequeues. If the signal is aborted while the function is waiting in the queue, it is removed from the queue right away, freeing its queue slot, and `execute()` rejects with a TaskCancelledError.
 
 Like all `Policy.execute` methods, any propagated `{ signal: AbortSignal }` will be given as the first argument to `fn`.
 
