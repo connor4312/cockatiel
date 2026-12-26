@@ -286,6 +286,52 @@ describe('SamplingBreaker', () => {
       await fail();
       expect(policy.state).to.equal(CircuitState.Closed);
     });
+
+    it('does not drift window boundaries when calls arrive between window boundaries', () => {
+      // 1 call every 1.9s is ~0.53 RPS, well below minimumRps=1 (needs 5 calls in 5s)
+      for (let i = 0; i < 10; i++) {
+        expect(b.failure(CircuitState.Closed)).to.be.false;
+        expect(getState(b).currentFailures).to.be.at.most(3);
+        expectConsistent();
+        clock.tick(1900);
+      }
+    });
+
+    it('expires older windows on time after a non-aligned rotation', () => {
+      failures(4);
+      clock.tick(1900);
+      b.success(CircuitState.Closed);
+
+      // At t=5000ms the initial 4 failures are full duration old and must expire
+      clock.tick(3100);
+      expect(b.failure(CircuitState.Closed)).to.be.false;
+      expect(getState(b)).to.containSubset({ currentFailures: 1, currentSuccesses: 1 });
+      expectConsistent();
+    });
+
+    it('anchors the window grid when starting from a non-zero epoch timestamp', () => {
+      clock.tick(1_700_000_000_500);
+      failures(4);
+      clock.tick(1900);
+      b.success(CircuitState.Closed);
+
+      clock.tick(3100);
+      expect(b.failure(CircuitState.Closed)).to.be.false;
+      expect(getState(b)).to.containSubset({ currentFailures: 1, currentSuccesses: 1 });
+      expectConsistent();
+    });
+
+    it('keeps a sample just under the full duration and expires it 1ms later', () => {
+      failures(4);
+      clock.tick(duration - 1);
+      expect(b.failure(CircuitState.Closed)).to.be.true;
+      expect(getState(b).currentFailures).to.equal(5);
+
+      clock.tick(1);
+      expect(b.failure(CircuitState.Closed)).to.be.false;
+      expect(getState(b).currentFailures).to.equal(2);
+      expectConsistent();
+    });
   });
 
   describe('functionality', () => {

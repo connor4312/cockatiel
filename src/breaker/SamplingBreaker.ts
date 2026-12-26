@@ -155,6 +155,7 @@ export class SamplingBreaker implements IBreaker {
    * if no calls were made in between.
    */
   private rotateWindow(now: number, elapsedWindows: number) {
+    const prevStartedAt = this.windows[this.currentWindow].startedAt;
     const steps = Math.min(elapsedWindows, this.windows.length);
     for (let i = 1; i <= steps; i++) {
       const expired = this.windows[(this.currentWindow + i) % this.windows.length];
@@ -165,7 +166,12 @@ export class SamplingBreaker implements IBreaker {
     }
 
     const next = (this.currentWindow + steps) % this.windows.length;
-    const window = (this.windows[next] = { failures: 0, successes: 0, startedAt: now });
+    const startedAt =
+      elapsedWindows >= this.windows.length ||
+      (this.currentFailures === 0 && this.currentSuccesses === 0)
+        ? now
+        : prevStartedAt + elapsedWindows * this.windowSize;
+    const window = (this.windows[next] = { failures: 0, successes: 0, startedAt });
     this.currentWindow = next;
 
     return window;
