@@ -1,6 +1,7 @@
 import { deriveAbortController } from './common/abort.js';
 import { Event, EventEmitter, onAbort } from './common/Event.js';
 import { ExecuteWrapper, returnOrThrow } from './common/Executor.js';
+import { setLongTimeout } from './common/timer.js';
 import { TaskCancelledError } from './errors/TaskCancelledError.js';
 import { IPolicy } from './Policy.js';
 
@@ -84,7 +85,7 @@ export class TimeoutPolicy implements IPolicy<ICancellationContext> {
     signal?: AbortSignal,
   ): Promise<T> {
     const { ctrl: aborter, dispose: disposeAbort } = deriveAbortController(signal);
-    const timer = setTimeout(() => aborter.abort(), this.duration);
+    const timer = setLongTimeout(() => aborter.abort(), this.duration);
     if (this.unref) {
       timer.unref();
     }
@@ -115,7 +116,7 @@ export class TimeoutPolicy implements IPolicy<ICancellationContext> {
       if (this.options.abortOnReturn !== false) {
         aborter.abort();
       }
-      clearTimeout(timer);
+      timer.clear();
       disposeAbort();
     }
   }

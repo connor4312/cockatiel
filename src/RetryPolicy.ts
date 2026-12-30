@@ -3,6 +3,7 @@ import { ConstantBackoff } from './backoff/ConstantBackoff.js';
 import { neverAbortedSignal } from './common/abort.js';
 import { EventEmitter, onAbort } from './common/Event.js';
 import { ExecuteWrapper } from './common/Executor.js';
+import { setLongTimeout } from './common/timer.js';
 import { FailureReason, IDefaultPolicyContext, IPolicy } from './Policy.js';
 
 /**
@@ -17,7 +18,7 @@ const delay = (duration: number, unref: boolean, signal: AbortSignal) =>
     }
 
     const abortEvt = onAbort(signal);
-    const timer = setTimeout(() => {
+    const timer = setLongTimeout(() => {
       abortEvt.dispose();
       resolve();
     }, duration);
@@ -26,7 +27,7 @@ const delay = (duration: number, unref: boolean, signal: AbortSignal) =>
     }
 
     abortEvt.event(() => {
-      clearTimeout(timer);
+      timer.clear();
       resolve();
     });
   });
