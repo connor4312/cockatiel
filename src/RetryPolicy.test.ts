@@ -361,6 +361,19 @@ describe('RetryPolicy', () => {
     });
   });
 
+  it('does not retry immediately for backoffs longer than setTimeout supports', async () => {
+    const ctrl = new AbortController();
+    const s = stub().throws(new MyErrorA());
+    const policy = retry(handleAll, { maxAttempts: 1, backoff: new ConstantBackoff(2 ** 31) });
+
+    const result = expect(policy.execute(s, ctrl.signal)).to.eventually.be.rejectedWith(MyErrorA);
+    await new Promise(resolve => setTimeout(resolve, 10));
+    expect(s).to.have.been.calledOnce;
+
+    ctrl.abort();
+    await result;
+  });
+
   it('fires onGiveUp', async () => {
     const err = new MyErrorA();
     const s = stub().throws(err);

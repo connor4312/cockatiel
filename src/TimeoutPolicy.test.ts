@@ -15,6 +15,18 @@ describe('TimeoutPolicy', () => {
     expect(await policy.execute(() => 42)).to.equal(42);
   });
 
+  it('does not fire immediately for timeouts longer than setTimeout supports', async () => {
+    // Delays above 2 ** 31 - 1 overflow Node's setTimeout and are clamped
+    // to 1ms, so a ~25 day timeout used to fire almost immediately.
+    const policy = timeout(2 ** 31, TimeoutStrategy.Aggressive);
+    expect(
+      await policy.execute(async () => {
+        await delay(10);
+        return 42;
+      }),
+    ).to.equal(42);
+  });
+
   it('properly cooperatively cancels', async () => {
     const policy = timeout(2, TimeoutStrategy.Cooperative);
     expect(
