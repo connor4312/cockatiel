@@ -46,7 +46,11 @@ export class ExponentialBackoff<S> implements IBackoffFactory<unknown> {
    * An implementation of exponential backoff.
    */
   constructor(options?: Partial<IExponentialBackoffOptions<S>>) {
-    this.options = options ? { ...defaultOptions, ...options } : defaultOptions;
+    this.options = { ...defaultOptions, ...options };
+    this.options.generator ??= defaultOptions.generator;
+    this.options.maxDelay ??= defaultOptions.maxDelay;
+    this.options.exponent ??= defaultOptions.exponent;
+    this.options.initialDelay ??= defaultOptions.initialDelay;
   }
 
   public next() {
