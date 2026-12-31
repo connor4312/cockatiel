@@ -15,6 +15,19 @@ const getState = (b: CountBreaker) => {
 };
 
 describe('CountBreaker', () => {
+  it('stays closed at exactly the configured failure percentage', () => {
+    const breaker = new CountBreaker({ threshold: 0.29, size: 100 });
+    for (let i = 0; i < 71; i++) {
+      breaker.success(CircuitState.Closed);
+    }
+    for (let i = 0; i < 28; i++) {
+      breaker.failure(CircuitState.Closed);
+    }
+
+    expect(breaker.failure(CircuitState.Closed)).to.be.false;
+    expect(breaker.failure(CircuitState.Closed)).to.be.true;
+  });
+
   describe('parameter creation', () => {
     it('rejects if threshold is out of range', () => {
       expect(() => new CountBreaker({ threshold: -1, size: 100 })).to.throw(RangeError);
