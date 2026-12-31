@@ -361,6 +361,18 @@ describe('RetryPolicy', () => {
     });
   });
 
+  it('does not repeat a successful call when an onSuccess listener throws', async () => {
+    const listenerError = new Error('listener failed');
+    const s = stub().returns(42);
+    const policy = retry(handleAll, { maxAttempts: 3 });
+    policy.onSuccess(() => {
+      throw listenerError;
+    });
+
+    await expect(policy.execute(s)).to.eventually.be.rejectedWith(listenerError);
+    expect(s).to.have.been.calledOnce;
+  });
+
   it('fires onGiveUp', async () => {
     const err = new MyErrorA();
     const s = stub().throws(err);

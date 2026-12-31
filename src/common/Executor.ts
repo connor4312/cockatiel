@@ -48,20 +48,10 @@ export class ExecuteWrapper {
   ): Promise<FailureOrSuccess<R>> {
     const stopwatch = this.successEmitter.size || this.failureEmitter.size ? makeStopwatch() : null;
 
+    let result: { success: R } | { value: R };
     try {
       const value = await fn(...args);
-      if (!this.resultFilter(value)) {
-        if (stopwatch) {
-          this.successEmitter.emit({ duration: stopwatch() });
-        }
-        return { success: value };
-      }
-
-      if (stopwatch) {
-        this.failureEmitter.emit({ duration: stopwatch(), handled: true, reason: { value } });
-      }
-
-      return { value };
+      result = this.resultFilter(value) ? { value } : { success: value };
     } catch (error) {
       const handled = this.errorFilter(error);
       if (stopwatch) {
@@ -74,5 +64,17 @@ export class ExecuteWrapper {
 
       return { error };
     }
+
+    // Emit outside of the `try`, so that an error thrown by a listener is not
+    // mistaken for a failure of the call.
+    if (stopwatch) {
+      if ('success' in result) {
+        this.successEmitter.emit({ duration: stopwatch() });
+      } else {
+        this.failureEmitter.emit({ duration: stopwatch(), handled: true, reason: result });
+      }
+    }
+
+    return result;
   }
 }
