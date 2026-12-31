@@ -27,6 +27,32 @@ describe('executor', () => {
     expect(onSuccess.args[0][0].duration).to.be.greaterThan(0);
   });
 
+  it('does not treat an error thrown by an onSuccess listener as a failed call', async () => {
+    const listenerError = new Error('listener failed');
+    const policy = new ExecuteWrapper(() => true);
+    const onFailure = stub();
+    policy.onSuccess(() => {
+      throw listenerError;
+    });
+    policy.onFailure(onFailure);
+
+    await expect(policy.invoke(() => 42)).to.eventually.be.rejectedWith(listenerError);
+    expect(onFailure).to.not.have.been.called;
+  });
+
+  it('emits a handled result once if an onFailure listener throws', async () => {
+    const listenerError = new Error('listener failed');
+    const policy = new ExecuteWrapper(
+      () => true,
+      () => true,
+    );
+    const onFailure = stub().throws(listenerError);
+    policy.onFailure(onFailure);
+
+    await expect(policy.invoke(() => 42)).to.eventually.be.rejectedWith(listenerError);
+    expect(onFailure).to.have.been.calledOnce;
+  });
+
   it('deals with handled errors', async () => {
     const error = new HandledError();
     const r = await executor.invoke(() => {
