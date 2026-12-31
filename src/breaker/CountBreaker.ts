@@ -115,11 +115,8 @@ export class CountBreaker implements IBreaker {
       return false;
     }
 
-    if (this.failures > this.threshold * total) {
-      return true;
-    }
-
-    return false;
+    // Multiplying the threshold can round down (e.g. 0.29 * 100 < 29).
+    return this.failures / total > this.threshold;
   }
 
   /**

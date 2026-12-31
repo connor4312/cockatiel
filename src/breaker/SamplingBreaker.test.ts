@@ -19,6 +19,19 @@ const getState = (b: SamplingBreaker) => {
 };
 
 describe('SamplingBreaker', () => {
+  it('stays closed at exactly the configured failure percentage', () => {
+    const breaker = new SamplingBreaker({ threshold: 0.29, duration: 10000, minimumRps: 0 });
+    for (let i = 0; i < 71; i++) {
+      breaker.success(CircuitState.Closed);
+    }
+    for (let i = 0; i < 28; i++) {
+      breaker.failure(CircuitState.Closed);
+    }
+
+    expect(breaker.failure(CircuitState.Closed)).to.be.false;
+    expect(breaker.failure(CircuitState.Closed)).to.be.true;
+  });
+
   describe('parameter creation', () => {
     it('rejects if threshold out of range', () => {
       expect(() => new SamplingBreaker({ threshold: -1, duration: 10 })).to.throw(RangeError);

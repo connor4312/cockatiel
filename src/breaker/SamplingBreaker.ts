@@ -124,14 +124,8 @@ export class SamplingBreaker implements IBreaker {
       return false;
     }
 
-    // If we're above threshold, open the circuit
-    // 1. `failures / total > threshold`
-    // 2. `failures > threshold * total`
-    if (this.currentFailures > this.threshold * total) {
-      return true;
-    }
-
-    return false;
+    // Multiplying the threshold can round down (e.g. 0.29 * 100 < 29).
+    return this.currentFailures / total > this.threshold;
   }
 
   /**
